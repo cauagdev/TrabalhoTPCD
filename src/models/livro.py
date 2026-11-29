@@ -74,7 +74,7 @@ class Livro(EntidadeOpenLibrary):
     def from_api_dict(cls, dados: dict) -> "Livro":
         """Constrói um objeto Livro limpo a partir do JSON bruto da Search API."""
         chave_bruta = dados.get("key", "")
-        chave_limpa = chave_bruta.replace("/works/", "") if chave_bruta else "DESCONHECIDA"
+        chave_limpa = chave_bruta.replace("/works/", "") if chave_bruta else "Desconhecida"
         titulo = dados.get("title") or "Título desconhecido"
 
         return cls(
