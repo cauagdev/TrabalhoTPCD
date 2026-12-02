@@ -6,7 +6,7 @@ from src.processamento.filtros import (
     ordena_livros,)
 
 
-class Livroteste: #classe criada pra aplicação dos testes z
+class Livroteste: #classe criada pra aplicação dos testes
     def __init__(self, titulo, ano, nota, idiomas, assuntos):
         self.titulo = titulo
         self.ano = ano
@@ -14,13 +14,20 @@ class Livroteste: #classe criada pra aplicação dos testes z
         self.idiomas = idiomas
         self.assuntos = assuntos
 
-    def get_titulo(self): return self.titulo
-    def get_ano_publicacao(self): return self.ano
-    def get_avaliacao_media(self): return self.nota
-    def get_idiomas(self): return self.idiomas
-    def get_assuntos(self): return self.assuntos
-    def get_quantidade_edicoes(self): return 1
-    def get_numero_paginas(self): return 100
+    def get_titulo(self): 
+        return self.titulo
+    def get_ano_publicacao(self): 
+        return self.ano
+    def get_avaliacao_media(self): 
+        return self.nota
+    def get_idiomas(self): 
+        return self.idiomas
+    def get_assuntos(self): 
+        return self.assuntos
+    def get_quantidade_edicoes(self): #números fixos, pois não vão ser usados nesse teste
+        return 1
+    def get_numero_paginas(self): 
+        return 100
 
 
 livros_teste = [
