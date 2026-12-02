@@ -39,7 +39,7 @@ def main() -> None:
             with st.spinner("Buscando na Open Library..."):
                 livros = buscar_livros_cache(termo, int(limite))
 
-            # indicadores (usando analise.py do seu amigo)
+            # indicadores (usando analise.py)
             metricas = resumir_metricas(livros)
             m1, m2, m3 = st.columns(3)
             m1.metric("Total de Livros", metricas["total_livros"])
