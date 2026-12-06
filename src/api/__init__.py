@@ -6,6 +6,7 @@ from src.api.excecoes import (
 from src.api.open_library import OpenLibraryClient
 from src.api.search import SearchAPIClient
 from src.api.authors_api import AuthorsAPIClient
+from src.api.subjects_api import SubjectsAPIClient
 
 __all__ = [
     "OpenLibraryException",
@@ -14,4 +15,5 @@ __all__ = [
     "OpenLibraryClient",
     "SearchAPIClient",
     "AuthorsAPIClient",
+    "SubjectsAPIClient",
 ]
