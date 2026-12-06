@@ -6,6 +6,7 @@ from src.api import (
     ErroConexaoAPIException,
     NenhumResultadoException,
     AuthorsAPIClient,
+    SubjectsAPIClient,
 )
 from src.processamento.analise import (
     resumir_metricas,
@@ -27,6 +28,11 @@ def buscar_autor_cache(chave_autor: str, limite_obras: int):
     cliente = AuthorsAPIClient()
     return cliente.buscar_autor_por_chave(chave_autor=chave_autor, limite_obras=limite_obras)
 
+@st.cache_data(show_spinner=False)
+def buscar_assunto_cache(assunto: str, limite: int) -> dict:
+    """Cacheia a consulta por assunto para evitar chamadas repetidas à API."""
+    cliente = SubjectsAPIClient()
+    return cliente.buscar_por_assunto(assunto=assunto, limite=limite)
 
 def main() -> None:
     st.set_page_config(page_title="Explorador Open Library", layout="wide")

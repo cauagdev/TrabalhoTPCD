@@ -1,0 +1,69 @@
+from src.api.open_library import OpenLibraryClient
+from src.api.excecoes import NenhumResultadoException
+from src.models.livro import Livro
+
+class SubjectsAPIClient(OpenLibraryClient):
+    """Cliente responsável por consultar a Subjects API da Open Library."""
+
+    def buscar_por_assunto(self,assunto:str,limite:int=20)->dict:
+        """Consulta obras relacionadas a um assunto e retorna metdados e lista de Livro."""
+        # Remove espaços extras nas pontas antes de validar e formatar
+        termo_limpo = assunto.strip() if assunto else ''
+        if not termo_limpo:
+            raise NenhumResultadoException('(assunto vazio)')
+        # Converte o texto para o formato esperado na URL (/subjects/{slug}.json)
+        slug = self._normalizar_slug(termo_limpo)
+        dados = self._fazer_requisicao_get(f'/subjects/{slug}.json', params={'limit':limite})
+        # Garante uma lista mesmo se 'works' vier ausente ou None no JSON
+        obras_brutas = dados.get('works') or []
+        if not obras_brutas:
+            raise NenhumResultadoException(termo_limpo)
+        # Usa o nome oficial retornado pela API ou o termo digitado
+        nome_assunto = dados.get('name') or termo_limpo
+        livros = [
+            self._converter_work_para_livro(work,nome_assunto)
+            for work in obras_brutas
+        ]
+        return{
+            'nome':nome_assunto,
+            'slug':slug,
+            'total_estimado':dados.get('work_count',0),
+            'livros':livros,
+        }
+    @staticmethod
+    def _normalizar_slug(assunto:str)->str:
+        """Normaliza o texto do assunto para o padrão de slug usado na Subjects API."""
+        limpo = assunto.strip().lower()
+        # Remove prefixo e sufixo
+        if limpo.startswith('/subjects/'):
+            limpo = limpo.replace('/subjects/','',1)
+        if limpo.endswith('.json'):
+            limpo = limpo[:-5]
+        # Troca hífens por espaços, junta palavras com underline
+        return "_".join(limpo.replace("-", " ").split())
+    @staticmethod
+    def _converter_work_para_livro(work:dict,assunto_padrao:str)->Livro:
+        """Converte um item de 'works' de /subjects/{slug}.json para a classe Livro."""
+        chave_bruta = work.get('key','')
+        chave_limpa = chave_bruta.replace('/works/','') if chave_bruta else 'Desconhecida'
+        titulo = work.get('title','Sem título')
+        # Extrai informações dos autores apenas quando o item é um dicionário válido
+        autores_bruto = work.get('authors') or []
+        nome_autores = [
+            autor.get('name') for autor in autores_bruto if isinstance(autor, dict) and autor.get('name')
+        ]
+        chave_autores = [
+            autor.get('key').replace('/authors/','') for autor in autores_bruto if isinstance(autor, dict) and autor.get('key')
+        ]
+
+        ano = Livro._para_inteiro(work.get('first_publish_year'))
+        assuntos = work.get('subject') or ([assunto_padrao] if assunto_padrao else [])
+
+        return Livro(
+            chave=chave_limpa,
+            titulo=titulo,
+            autores=nome_autores or None,
+            chaves_autores=chave_autores or None,
+            ano_publicacao=ano,
+            assuntos=assuntos,
+        )
