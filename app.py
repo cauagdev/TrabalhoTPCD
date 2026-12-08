@@ -23,6 +23,8 @@ from src.processamento.filtros import(
     filtragem_por_periodo,
     ordena_livros,
 )
+from collections import Counter
+
 @st.cache_data(show_spinner=False)
 def buscar_livros_cache(termo: str, limite: int) -> list:
     cliente = SearchAPIClient()
@@ -64,6 +66,33 @@ def _enriquecer_avaliacoes_livros(livros: list) -> list:
         if chave in mapa_avaliacoes:
             livro._avaliacao_media = mapa_avaliacoes[chave]
     return livros
+
+@st.cache_data(show_spinner=False)
+def _carregar_idiomas_assunto(chaves_obras: tuple[str, ...]) -> dict[str, list[str]]:
+    """Cacheia os idiomas encontrados nas edições de cada obra pela chave."""
+    cliente_assuntos = SubjectsAPIClient()
+    idiomas_por_chave: dict[str, list[str]] = {}
+    for chave in chaves_obras:
+        idiomas_por_chave[chave] = cliente_assuntos.obter_idiomas_obra(chave)
+    return idiomas_por_chave
+
+def _enriquecer_idiomas_livros(livros: list) -> list:
+    """Preenche _idiomas nos objetos Livro quando estiverem vazios."""
+    chaves = tuple(
+        livro.get_chave()
+        for livro in livros
+        if livro.get_chave() and livro.get_chave() != "Desconhecida"
+    )
+    if not chaves:
+        return livros
+
+    mapa_idiomas = _carregar_idiomas_assunto(chaves)
+    for livro in livros:
+        chave = livro.get_chave()
+        if chave in mapa_idiomas and mapa_idiomas[chave]:
+            livro._idiomas = mapa_idiomas[chave]
+    return livros
+
 
 def main() -> None:
     st.set_page_config(page_title="Explorador Open Library", layout="wide")
@@ -149,10 +178,48 @@ def main() -> None:
             m2.metric("Média de Páginas", metricas["media_paginas"] or "N/D")
             m3.metric("Avaliação Média", metricas["media_avaliacao"] or "N/D")
 
+
             # tabela para visualização
             st.subheader("Resultados Encontrados")
             df_livros = pd.DataFrame(preparar_tabela(livros_filtrados))
             st.dataframe(df_livros, use_container_width=True, hide_index=True)
+
+            gl1 = st.columns(1)[0]
+            with gl1:
+                paginas_validas = [{"Título": livro.get_titulo(),
+                                    "Páginas": livro.get_numero_paginas()}
+                                    for livro in livros_filtrados
+                                    if livro.get_numero_paginas() is not None and livro.get_numero_paginas() > 0
+                                ]
+
+                if paginas_validas:
+                 df_paginas = pd.DataFrame(paginas_validas)
+                 df_paginas["Faixa de Páginas"] = pd.cut(
+                            df_paginas["Páginas"],
+                            bins=[0, 150, 300, 500, float("inf")],
+                            labels=["Até 150", "151-300", "301-500", "500+"],
+                            include_lowest=True,
+                            )
+
+                 contagem_faixas = (
+                       df_paginas["Faixa de Páginas"]
+                       .value_counts(sort=False)
+                       .reset_index(name="Quantidade de Livros")
+                           )
+
+                 fig_barras_paginas = px.bar(
+                     contagem_faixas,
+                     x="Faixa de Páginas",
+                     y="Quantidade de Livros",
+                     title="Quantidade de Livros por Faixa de Páginas",
+                     color_discrete_sequence=["#4c78a8"],
+                         )
+                 st.plotly_chart(fig_barras_paginas, use_container_width=True,key='barras_paginas')
+                else:
+                  st.caption("Sem dados de número de páginas suficientes para exibir o gráfico.")
+
+
+            
 
 
         except NenhumResultadoException as erro:
@@ -178,8 +245,7 @@ def main() -> None:
                 max_value=40,
                 step=5,
                 value=15,
-
-            )
+                )
         try:
             with st.spinner("Buscando perfil na Open Library..."):
                 autor = buscar_autor_cache(chave_autor,limite_obras)
@@ -203,13 +269,13 @@ def main() -> None:
                         obra.get_ano_publicacao()
                         for obra in obras
                         if obra.get_ano_publicacao() is not None
-                    ]
+                        ]
                     if obras:
                          primeira = obras[0]
                          st.caption(
                                  f"Debug -> tipo: {type(primeira).__name__} | "
                                  f"ano: {primeira.get_ano_publicacao() if hasattr(primeira, 'get_ano_publicacao') else 'sem método'}"
-                                        )
+                                 )
                     if anos_validos:
                       df_anos = pd.DataFrame({"Ano de Publicação": anos_validos})
                       contagem_anos = (
@@ -223,7 +289,37 @@ def main() -> None:
                         title=f"Distribuição de Obras por Ano de Publicação - {autor.get_nome()}",
                         color_discrete_sequence=["#412A08"],
                         )
-                      st.plotly_chart(fig_autor, use_container_width=True)
+                      st.plotly_chart(fig_autor, use_container_width=True,key='obras_ano')
+                    paginas_autor = [{
+                        "Título": obra.get_titulo(),
+                            "Páginas": obra.get_numero_paginas(),}
+                        for obra in obras
+                        if obra.get_numero_paginas() is not None and obra.get_numero_paginas() > 0
+                        ]
+
+                    if paginas_autor:
+                        df_paginas_autor = pd.DataFrame(paginas_autor)
+                        fig_hist_paginas_autor = px.histogram(
+                            df_paginas_autor,
+                            x="Páginas",
+                            nbins=20,
+                            hover_data=["Título"],
+                            labels={
+                                "Páginas": "Número de Páginas",
+                                "count": "Quantidade de Obras",
+                                "Título": "Título da Obra",
+                            },
+                            title=f"Distribuição do Número de Páginas - {autor.get_nome()}",
+                            )
+                        st.plotly_chart(
+                            fig_hist_paginas_autor,
+                            use_container_width=True,
+                            key="autor_hist_paginas",
+                            )
+                    else:
+                        st.caption(
+                            "Sem dados de número de páginas suficientes para o histograma deste autor."
+                            )
 
                     df_obras = pd.DataFrame(preparar_tabela(obras))
                     st.subheader('Obras do Autor')
@@ -234,7 +330,7 @@ def main() -> None:
             st.error(erro.get_mensagem())
     with aba_assuntos:
         st.subheader("Consulta de Assuntos: Obras Relacionadas")
-        col_assunto, col_limite_a = st.columns([3,1])
+        col_assunto, col_limite_as = st.columns([3,1])
         with col_assunto:
             assunto_input = st.text_input(
                 'Digite o assunto para pesquisar:',
@@ -242,7 +338,7 @@ def main() -> None:
                 help="Exemplo: fantasy, science fiction",
                 key="input_assunto",
             )
-        with col_limite_a:
+        with col_limite_as:
             limite_assunto = st.number_input(
                 "Limite de resultados:", 
                 min_value=5, 
@@ -254,6 +350,9 @@ def main() -> None:
             with st.spinner('Buscando obras relacionadas ao assunto na Open Library...'):
                 resultado_assunto = buscar_assunto_cache(assunto_input,limite_assunto)
             livros_assunto = resultado_assunto.get('livros',[])
+            
+            with st.spinner("Carregando idiomas das edições..."):
+                livros_assunto = _enriquecer_idiomas_livros(livros_assunto)
             metricas_assunto = resumir_metricas(livros_assunto)
             idiomas_top = contar_idiomas(livros_assunto, top=5)
             idioma_principal = next(iter(idiomas_top.keys())).upper() if idiomas_top else "N/D"
@@ -327,7 +426,7 @@ def main() -> None:
                         title=f"Obras por Década — {resultado_assunto['nome']}",
                         color_discrete_sequence=["#1f77b4"],
                     )
-                    st.plotly_chart(fig_decadas, use_container_width=True)
+                    st.plotly_chart(fig_decadas, use_container_width=True,key='obras_assunto_decada')
                 else:
                     st.caption('Sem dados o suficiente para exibir o gráfico por década.')
             with gas2:
@@ -343,10 +442,10 @@ def main() -> None:
                         title = f'Top 5 Autores Com Obras Relacionadas ao Assunto - {resultado_assunto['nome']}',
                         color_discrete_sequence=["#2e8b57"],
                     )
-                    st.plotly_chart(fig_top_autores, use_container_width=True)
+                    st.plotly_chart(fig_top_autores, use_container_width=True,key='top_autores_assunto')
                 else:
                     st.caption("Sem dados o suficiente para exibir o gráfico de top autores.")
-            idiomas_todos = contar_idiomas(livros_assunto, top=50)  # ou o parâmetro que o seu contar_idiomas aceitar para retornar tudo
+            idiomas_todos = contar_idiomas(livros_assunto, top=50)  
             if idiomas_todos:
                     itens = list(idiomas_todos.items())
                     principais = dict(itens[:5])
@@ -364,10 +463,20 @@ def main() -> None:
                      title='Distribuição dos 5 Idiomas mais frequentes + Outros.',
                      hole= 0.2,
                      )
-                    st.plotly_chart(fig_idiomas_top, use_container_width=True)
+                    st.plotly_chart(fig_idiomas_top, use_container_width=True,key='idiomas_top_setores')
             st.subheader(f"Livros em '{resultado_assunto['nome']}'")
             if livros_exibicao:
                 df_assunto = pd.DataFrame(preparar_tabela(livros_exibicao))
+                idiomas_formatados = [
+                    ", ".join(cod.upper() for cod in (livro.get_idiomas() or [])) or "N/D"
+                    for livro in livros_exibicao
+                ]
+                if "Páginas" in df_assunto.columns:
+                    idx_paginas = list(df_assunto.columns).index("Páginas")
+                    df_assunto.drop(columns=["Páginas"], inplace=True)
+                    df_assunto.insert(idx_paginas, "Idioma", idiomas_formatados)
+                else:
+                    df_assunto["Idioma"] = idiomas_formatados
                 st.dataframe(df_assunto, use_container_width=True, hide_index=True)
             else:
                 st.info("Nenhum livro restante após aplicar o filtro selecionado.")
