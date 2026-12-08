@@ -60,6 +60,39 @@ class SubjectsAPIClient(OpenLibraryClient):
                 return round(float(media), 2)
             except (TypeError, ValueError):
                 return None
+    def obter_idiomas_obra(self, chave_obra: str, limite_edicoes: int = 20) -> list[str]:
+        """Busca idiomas catalogados nas edições de uma obra a partir da chave."""
+        if not chave_obra or chave_obra == "Desconhecida":
+            return []
+
+        chave_limpa = chave_obra.replace("/works/", "").strip("/")
+        if not chave_limpa:
+            return []
+
+        try:
+            dados = self._fazer_requisicao_get(
+                f"/works/{chave_limpa}/editions.json",
+                params={"limit": limite_edicoes},
+            )
+        except Exception:
+            return []
+
+        if not isinstance(dados, dict):
+            return []
+
+        entries = dados.get("entries") or []
+        idiomas: list[str] = []
+
+        for edicao in entries:
+            if not isinstance(edicao, dict):
+                continue
+            for lang in edicao.get("languages") or []:
+                if isinstance(lang, dict) and lang.get("key"):
+                    codigo = str(lang["key"]).replace("/languages/", "").strip()
+                    if codigo and codigo not in idiomas:
+                        idiomas.append(codigo)
+
+        return idiomas
         
     @staticmethod
     def _normalizar_slug(assunto:str)->str:
@@ -91,6 +124,18 @@ class SubjectsAPIClient(OpenLibraryClient):
             if isinstance(autor, dict) and autor.get("key")
         ]
 
+        idiomas_bruto = work.get("language") or []
+        idiomas_limpos = []
+        for item in idiomas_bruto:
+            if not item:
+                continue
+            if isinstance(item, dict):
+                codigo = str(item.get("key", "")).replace("/languages/", "").strip()
+            else:
+                codigo = str(item).strip()
+            if codigo:
+                idiomas_limpos.append(codigo)
+
         ano = Livro._para_inteiro(work.get("first_publish_year"))
         edicoes = Livro._para_inteiro(work.get("edition_count")) or 0
         assuntos = work.get("subject") or ([assunto_padrao] if assunto_padrao else [])
@@ -101,6 +146,7 @@ class SubjectsAPIClient(OpenLibraryClient):
             autores=nome_autores or None,
             chaves_autores=chave_autores or None,
             ano_publicacao=ano,
+            idiomas=idiomas_limpos or None,
             assuntos=assuntos,
             quantidade_edicoes=edicoes,
         )
