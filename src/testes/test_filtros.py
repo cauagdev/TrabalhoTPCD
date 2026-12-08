@@ -1,3 +1,4 @@
+import pytest
 from src.processamento.filtros import ( 
     filtragem_por_periodo,
     filtragem_por_idioma,
@@ -61,3 +62,29 @@ def test_filtragem_por_assunto():
 def test_ordena_livros():
     resultado = ordena_livros(livros_teste, criterio="ano", decrescente=True)
     assert resultado[0].get_titulo() == "Livro de CD"
+
+
+
+def test_filtros_com_texto_vazio_retornam_todos():
+    assert len(filtragem_por_idioma(livros_teste, "")) == 3
+    assert len(filtragem_por_assunto(livros_teste, "")) == 3
+
+
+def test_ordena_livros_coloca_none_no_final():
+    resultado = ordena_livros(livros_teste, criterio="ano", decrescente=True)
+    assert resultado[-1].get_titulo() == "História"
+
+
+def test_ordena_livros_criterio_invalido():
+    with pytest.raises(ValueError):
+        ordena_livros(livros_teste, criterio="preco")
+
+
+def test_filtragem_por_periodo_invalido():
+    with pytest.raises(ValueError):
+        filtragem_por_periodo(livros_teste, 2025, 2015)
+
+
+def test_filtragem_por_avaliacao_invalida():
+    with pytest.raises(ValueError):
+        filtragem_por_avaliacao(livros_teste, 6.0)

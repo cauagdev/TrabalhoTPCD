@@ -120,8 +120,59 @@ def main() -> None:
             with st.spinner("Buscando na Open Library..."):
                 livros = buscar_livros_cache(termo, int(limite))
 
-            # indicadores (usando analise.py do seu amigo)
-            metricas = resumir_metricas(livros)
+            idiomas_disponiveis = sorted(
+                {
+                    idioma
+                    for livro in livros
+                    for idioma in (livro.get_idiomas() or [])
+                    if idioma
+                }
+            )
+            
+            f1, f2, f3 = st.columns(3)
+            with f1:
+              assuntos_frequentes = list(top_assuntos(livros, top=10).keys())  
+              opcoes_assunto = ['Todos'] + assuntos_frequentes
+              selecao_assunto = st.selectbox("Filtrar por assunto:",
+                                         options=opcoes_assunto,
+                                          index=0, )
+            with f2:
+                selecao_idioma = st.selectbox(
+                    'Filtrar por idioma:',
+                    options= ['Todos'] + idiomas_disponiveis,
+                    index=0,
+                )
+            with f3:
+                avaliacao_min,avaliacao_max = st.slider(
+                    'Filtrar por avaliação mínima:',
+                    min_value=0.0,
+                    max_value=5.0,
+                    value=(0.0,5.0),
+                    step=0.1,
+                )
+                avaliacao_min=round(avaliacao_min,1)
+                avaliacao_max=round(avaliacao_max,1)
+                st.caption(f'Faixa selecionada **{avaliacao_min}** a **{avaliacao_max}**.')
+            livros_filtrados = livros
+            if selecao_assunto != 'Todos':
+                livros_filtrados = filtragem_por_assunto(livros_filtrados,selecao_assunto)
+            if selecao_idioma != 'Todos':
+                livros_filtrados = filtragem_por_idioma(livros_filtrados,selecao_idioma)
+            if avaliacao_min > 0.0:
+                livros_filtrados = filtragem_por_avaliacao(livros_filtrados,avaliacao_min)
+            if avaliacao_max < 5.0:
+
+              filtrados_ate_max = [
+                     livro
+                     for livro in livros_filtrados
+                       if (
+                           livro.get_avaliacao_media() is not None
+                                and round(float(livro.get_avaliacao_media()), 1) <= avaliacao_max
+                         )
+                ]
+              livros_filtrados = filtrados_ate_max
+            # indicadores 
+            metricas = resumir_metricas(livros_filtrados)
             m1, m2, m3 = st.columns(3)
             m1.metric("Total de Livros", metricas["total_livros"])
             m2.metric("Média de Páginas", metricas["media_paginas"] or "N/D")
