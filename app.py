@@ -36,6 +36,11 @@ def buscar_autor_cache(chave_autor: str, limite_obras: int):
     return cliente.buscar_autor_por_chave(chave_autor=chave_autor, limite_obras=limite_obras)
 
 @st.cache_data(show_spinner=False)
+def buscar_autores_nome_cache(nome: str, limite: int = 10) -> list:
+    cliente = AuthorsAPIClient()
+    return cliente.buscar_autores_por_nome(nome=nome, limite=limite)
+
+@st.cache_data(show_spinner=False)
 def buscar_assunto_cache(assunto: str, limite: int) -> dict:
     """Cacheia a consulta por assunto para evitar chamadas repetidas à API."""
     cliente = SubjectsAPIClient()
@@ -229,26 +234,52 @@ def main() -> None:
 
     with aba_autores:
         st.subheader("Consulta de autores: Perfil e Produções Bibliográficas")
-        chave_padrao = "OL23919A"
-        col_chave,col_limite=st.columns([3,1])
-        with col_chave:
-            chave_autor = st.text_input(
-                'Inserir Chave do Autor',
-                value=chave_padrao,
-                help= "Exemplo: OL23919A : J. K. Rowling,",
-                key="input_chave_autor",
-            )
+
+        modo_busca = st.radio(
+            "Modo de consulta:",
+            options=["Buscar por Nome", "Buscar por Chave (ID)"],
+            horizontal=True,
+        )
+
+        col_entrada, col_limite = st.columns([3, 1])
         with col_limite:
             limite_obras = st.number_input(
-                'Limite de resultados',
+                "Limite de resultados",
                 min_value=5,
                 max_value=40,
                 step=5,
                 value=15,
-                )
+            )
+
         try:
+            if modo_busca == "Buscar por Nome":
+                with col_entrada:
+                    nome_busca = st.text_input(
+                        "Pesquisar Autor por Nome",
+                        value="J. K. Rowling",
+                        help="Exemplo: J. K. Rowling, Tolkien, Machado de Assis",
+                        key="input_nome_autor",
+                    )
+                with st.spinner("Buscando autores..."):
+                    candidatos = buscar_autores_nome_cache(nome_busca, limite=10)
+
+                opcoes_autores = {
+                    f"{cand.get_nome()} ({cand.get_chave()})": cand.get_chave()
+                    for cand in candidatos
+                }
+                selecao = st.selectbox("Selecione o autor:", options=list(opcoes_autores.keys()))
+                chave_autor = opcoes_autores[selecao]
+            else:
+                with col_entrada:
+                    chave_autor = st.text_input(
+                        "Inserir Chave do Autor",
+                        value="OL23919A",
+                        help="Exemplo: OL23919A (J. K. Rowling)",
+                        key="input_chave_autor",
+                    )
+
             with st.spinner("Buscando perfil na Open Library..."):
-                autor = buscar_autor_cache(chave_autor,limite_obras)
+                autor = buscar_autor_cache(chave_autor, limite_obras)
                 st.markdown(f'**Nome do Autor:** {autor.get_nome()}')
                 st.caption(f'**Chave do Autor:** {autor.get_chave()}')
 

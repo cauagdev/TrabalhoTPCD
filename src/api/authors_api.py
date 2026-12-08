@@ -25,7 +25,7 @@ class AuthorsAPIClient(OpenLibraryClient):
                 "author_key": chave_limpa,
                 "limit": limite_obras,
                 "fields": (
-                    "key,title,author_name,author_key,"
+                "key,title,author_name,author_key,"
                     "first_publish_year,number_of_pages_median,"
                     "language,subject,ratings_average,edition_count"
                 ),
@@ -34,3 +34,19 @@ class AuthorsAPIClient(OpenLibraryClient):
         obras = [Livro.from_api_dict(doc) for doc in dados_busca.get("docs", [])]
 
         return Autor.from_api_dict(dados_autor, obras=obras)
+
+    def buscar_autores_por_nome(self, nome: str, limite: int = 10) -> list[Autor]:
+        """Busca autores pelo nome e retorna uma lista de objetos Autor."""
+        nome_limpo = nome.strip() if nome else ""
+        if not nome_limpo:
+            raise NenhumResultadoException("(nome de autor vazio)")
+
+        dados = self._fazer_requisicao_get(
+            "/search/authors.json",
+            params={"q": nome_limpo, "limit": limite},
+        )
+        documentos = dados.get("docs") or []
+        if not documentos:
+            raise NenhumResultadoException(nome_limpo)
+
+        return [Autor.from_api_dict(doc) for doc in documentos]
